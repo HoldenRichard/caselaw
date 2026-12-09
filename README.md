@@ -8,6 +8,9 @@
 **Case law for your codebase.** Set up project rules with your coding agent,
 turn proven rules into gates, and audit both as the project changes.
 
+Run `npx caselaw` in a terminal for the animated welcome and setup shortcuts.
+Set `NO_MOTION=1` for a static welcome. `npx caselaw --help` lists all commands.
+
 In your coding agent's chat, say:
 
 > Set up CaseLaw for this repo. Read the repo and ask me only what you can't

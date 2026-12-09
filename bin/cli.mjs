@@ -183,6 +183,11 @@ Options
  * @returns {Promise<number>} the exit code
  */
 export async function main(list = argv.slice(2)) {
+  if (list.length === 0 && isInteractive() && !process.env.CI) {
+    const { showWelcome } = await import('../src/commands/welcome.js')
+    await showWelcome(stdout)
+    return 0
+  }
   const args = parseArgs(list)
   if (args.version) {
     say(CLI_VERSION)
