@@ -3,10 +3,13 @@
 [![npm version](https://img.shields.io/npm/v/caselaw.svg?color=24292e&label=npm)](https://www.npmjs.com/package/caselaw)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Using the current npm release?** See the [caselaw 0.5.2 documentation](https://github.com/HoldenRichard/caselaw/tree/v0.5.2#readme).
+**Using the current npm release?** See the [caselaw 0.5.3 documentation](https://github.com/HoldenRichard/caselaw/tree/v0.5.3#readme).
 
 **Case law for your codebase.** Set up project rules with your coding agent,
 turn proven rules into gates, and audit both as the project changes.
+
+Run `npx caselaw` in a terminal for the animated welcome and setup shortcuts.
+Set `NO_MOTION=1` for a static welcome. `npx caselaw --help` lists all commands.
 
 In your coding agent's chat, say:
 
