@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "cliVersion": "0.5.2",
+  "cliVersion": "0.5.3",
   "templateVersion": "1.2",
-  "generatedAt": "2026-11-20T00:51:34.059Z",
+  "generatedAt": "2026-12-10T18:46:50.983Z",
   "entries": {
     "docs/authority-split.md": {
       "kind": "file",
-      "hash": "5a1ee83d837dd64fd3e32bd1a346b5d1d294e16eced0fc283a4d65d4ddca6ce7"
+      "hash": "b6494f74856f66a5e5bc092fe90ba3f687f38fc428887e9422414b82f07d8f19"
     },
     "docs/close-out.md": {
       "kind": "file",
-      "hash": "0e79b3ec3b5f4876d65bc2d8baef268e733106698a9b22b11ea2ad2e01b33a21"
+      "hash": "9dac5f4d162ee376e8886b4a47f5f890276dccaac34e4c57ae77e69dfe7add2e"
     },
     "docs/rules/README.md": {
       "kind": "file",

@@ -153,6 +153,17 @@ function name(step, { text, jobs, goreleaser, makeRelease }) {
     const repo = lines.map((l) => /^\s*repository:\s*["']?([\w.-]+\/[\w.-]+)/.exec(l)).find(Boolean)
     return repo ? `the repository ${repo[1]} (a git push made by CI)` : step.what
   }
+  if (step.what === 'npm') {
+    // The last registry the job sets up to here is where `npm publish` goes:
+    // caselaw's GitHub Packages job set `registry-url` and `publishConfig` to
+    // npm.pkg.github.com and was listed as npm (v0.5.3).
+    const job = jobAt(jobs, step.line)
+    const lines = text.split(/\r?\n/).slice(job ? job.start : 0, step.line)
+    const host = lines.map((l) => /\bregistry(?:-url)?\b\W+https?:\/\/([\w.-]+)/.exec(l)?.[1]).filter(Boolean).at(-1)
+    if (host === 'npm.pkg.github.com') return 'GitHub Packages'
+    if (host && host !== 'registry.npmjs.org') return `the npm registry at ${host}`
+    return step.what
+  }
   if (step.what === 'the Makefile\'s release target' && makeRelease.goreleaser) {
     return `GoReleaser, through the Makefile's release target (Makefile:${makeRelease.line})${goreleaser.length ? `: ${goreleaser.join(', ')}` : ''}`
   }
@@ -333,6 +344,10 @@ export function whenStepRuns(events, jobs, line, context = {}) {
 }
 
 function narrow(events, expr) {
+  // Comparisons narrow only a plain conjunction. Under `||` or `!` they could
+  // drop an event that still runs: caselaw's npm job runs on a tag push or by
+  // hand, and was read as a tag push only (v0.5.3).
+  if (/\|\||!(?!=)/.test(expr)) return { events, unread: true }
   let out = events
   const eq = [...expr.matchAll(/github\.event_name\s*==\s*['"]([\w-]+)['"]/g)].map((m) => m[1])
   const ne = [...expr.matchAll(/github\.event_name\s*!=\s*['"]([\w-]+)['"]/g)].map((m) => m[1])
@@ -349,9 +364,18 @@ function narrow(events, expr) {
   return { events: out, unread: rest.length > 0 }
 }
 
-/** Each distinct destination a workflow publishes to, with the first line that does it. */
+/**
+ * Each destination a workflow publishes to, with the first line that does it,
+ * once per job and step condition: those decide when it runs. Once per file
+ * hid caselaw's own npm job behind its by-hand GitHub Packages job (v0.5.3).
+ */
 export function publishSteps(text) {
   const seen = new Map()
+  const jobs = jobsOf(text)
+  const add = (what, i, opts) => {
+    const key = [jobAt(jobs, i + 1)?.name, stepContext(text, i + 1).condition, what].join('\0')
+    if (!seen.has(key)) seen.set(key, { what, line: i + 1, ...opts })
+  }
   text.split(/\r?\n/).forEach((line, i) => {
     if (/^\s*#|^\s*(?:-\s+)?(?:name|if|working-directory|shell):/.test(line)) return
     const run = /^\s*(?:-\s+)?run:\s*(.+)$/.exec(line)
@@ -360,15 +384,14 @@ export function publishSteps(text) {
     line = line.replace(/\b(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+([\w:.-]+)/g, (invocation, script) =>
       /^(?:test|lint|check|verify|build|typecheck|format|dry-run)[:_-]|[:_-](?:test|lint|check|verify|dry-run)$/.test(script) ? 'nonpublishing-check' : invocation)
     for (const [re, what, opts] of PUBLISHERS) {
-      if (re.test(line)) { if (!seen.has(what)) seen.set(what, { line: i + 1, ...opts }); break }
+      if (re.test(line)) { add(what, i, opts); break }
     }
     const wrapper = /\b(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+([\w:.-]*(?:publish|release|deploy)[\w:.-]*)\b/.exec(line)
     if (wrapper && !PUBLISHERS.some(([re]) => re.test(line))) {
-      const what = `publishing wrapper ${wrapper[1]} (destination unverified; review source)`
-      if (!seen.has(what)) seen.set(what, { line: i + 1, unread: true })
+      add(`publishing wrapper ${wrapper[1]} (destination unverified; review source)`, i, { unread: true })
     }
   })
-  return [...seen.entries()].map(([what, { line, announce, unread }]) => ({ what, line, ...(announce ? { announce } : {}), ...(unread ? { unread } : {}) }))
+  return [...seen.values()].map(({ what, line, announce, unread }) => ({ what, line, ...(announce ? { announce } : {}), ...(unread ? { unread } : {}) }))
 }
 
 /**

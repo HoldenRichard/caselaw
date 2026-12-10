@@ -69,6 +69,45 @@ jobs:
         run: make release
 `
 
+// As caselaw's own release.yml had it at v0.5.3: a by-hand GitHub Packages job
+// first, then the npm job that every `v*` tag runs. Read as one publish per
+// file, the generated docs said npm was published only by hand, at the GitHub
+// Packages line, and 0.5.3 reached npm on a tag push.
+const CASELAW_RELEASE = `name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        default: npm
+        options: [npm, github, both]
+jobs:
+  github-packages:
+    if: github.event_name == 'workflow_dispatch' && inputs.target != 'npm'
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@holdenrichard'
+      - name: Publish to GitHub Packages
+        run: |
+          node -e "
+            const pkg = require('./package.json');
+            pkg.publishConfig = { registry: 'https://npm.pkg.github.com' };
+          "
+          npm publish
+  npm-release:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'github'
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Publish with provenance
+        run: npm publish --provenance --access public
+`
+
 describe('which events start a workflow', () => {
   test('pyvisa: by hand, on a schedule, or on any tag', () => {
     assert.deepEqual(workflowTriggers(PYVISA), ['running the workflow by hand', 'a schedule', 'pushing a tag matching `*`'])
@@ -121,6 +160,33 @@ describe('the authority split says what a push publishes', () => {
     const r = whenStepRuns(workflowEvents(wf), jobsOf(wf), 14)
     assert.deepEqual(r.when, ['pushing to a branch matching `beta-*`'])
     assert.deepEqual(r.conditions, ["`always() && needs.tag.outputs.t != 'none'` (line 10)", "`github.repository == 'org/repo'` (line 6)"])
+  })
+
+  test('POSITIVE CONTROL: caselaw\'s own release: npm on every `v*` tag, GitHub Packages only by hand', async () => {
+    await mkdir(join(root, '.github/workflows'), { recursive: true })
+    await writeFile(join(root, '.github/workflows/release.yml'), CASELAW_RELEASE)
+    const { publishing } = await detectPublishing(root, { files: ['.github/workflows/release.yml'] })
+    assert.deepEqual(publishing[0].publishes.map(({ what, line, when, conditions }) => ({ what, line, when, conditions })), [
+      { what: 'GitHub Packages', line: 25, when: ['running the workflow by hand'],
+        conditions: ["`github.event_name == 'workflow_dispatch' && inputs.target != 'npm'` (line 13)"] },
+      { what: 'npm', line: 33, when: ['pushing a tag matching `v*`', 'running the workflow by hand'],
+        conditions: ["`github.event_name != 'workflow_dispatch' || inputs.target != 'github'` (line 27)"] },
+    ], 'one publish per job, each named by the registry its job configures; an `||` narrows no events')
+    const { content } = await generateAuthoritySplit({ answers: {}, detected: { publishing }, projectName: 'P', now: new Date('2026-12-10') })
+    assert.match(content, /- \*\*npm\*\* \(`\.github\/workflows\/release\.yml:33`\): when pushing a tag matching `v\*`, or running the workflow by hand\./)
+    assert.match(content, /- \*\*GitHub Packages\*\* \(`\.github\/workflows\/release\.yml:25`\): when running the workflow by hand\./)
+  })
+
+  test('two steps of one job that publish under different conditions are both listed', () => {
+    const wf = `on:\n  push:\n    tags: ['v*']\njobs:\n  publish:\n    steps:\n      - if: contains(github.ref, '-')\n        run: npm publish --tag next\n      - if: "!contains(github.ref, '-')"\n        run: npm publish\n`
+    assert.deepEqual(publishSteps(wf), [{ what: 'npm', line: 8 }, { what: 'npm', line: 10 }])
+  })
+
+  test('a negated ref or event comparison narrows nothing and is quoted', () => {
+    const wf = `on:\n  push:\n    tags: ['v*']\n    branches: [main]\njobs:\n  publish:\n    if: "!startsWith(github.ref, 'refs/tags/')"\n    steps:\n      - run: npm publish\n`
+    const r = whenStepRuns(workflowEvents(wf), jobsOf(wf), 9)
+    assert.deepEqual(r.when, ['pushing a tag matching `v*`', 'pushing to a branch matching `main`'])
+    assert.deepEqual(r.conditions, ["`!startsWith(github.ref, 'refs/tags/')` (line 7)"])
   })
 
   test('nothing publishes, no section', async () => {
